@@ -1,23 +1,25 @@
-import supertest from "supertest";
-import { describe, it, expect } from "@jest/globals";
-import { createServer } from "../server";
+import { describe, it, expect, beforeAll, afterAll } from "@jest/globals";
+import { createServer } from "../app";
 
-describe("server", () => {
-  it("status check returns 200", async () => {
-    await supertest(createServer())
-      .get("/status")
-      .expect(200)
-      .then((res) => {
-        expect(res.body.ok).toBe(true);
-      });
+describe("Server", () => {
+  let app: ReturnType<typeof createServer>;
+
+  beforeAll(async () => {
+    app = createServer();
+    await app.ready();
   });
 
-  it("message endpoint says hello", async () => {
-    await supertest(createServer())
-      .get("/message/jared")
-      .expect(200)
-      .then((res) => {
-        expect(res.body.message).toBe("hello jared");
-      });
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("should return hello world", async () => {
+    const response = await app.inject({
+      method: "GET",
+      url: "/",
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ hello: "world" });
   });
 });

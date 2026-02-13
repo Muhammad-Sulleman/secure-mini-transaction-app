@@ -1,44 +1,59 @@
+# Use Node base image
 ARG NODE_VERSION=24.13.1
 FROM node:${NODE_VERSION}-slim AS base
 
-# The web Dockerfile is copy-pasted into our main docs at /docs/handbook/deploying-with-docker.
-# Make sure you update this Dockerfile, the Dockerfile in the web workspace and copy that over to Dockerfile in the docs.
-
+# -------------------------
+# Prepare Stage
+# -------------------------
 FROM base AS prepare
-# Check https://github.com/nodejs/docker-node/tree/b4117f9333da4138b03a546ec926ef50a31506c3#nodealpine to understand why libc6-compat might be needed.
-# Set working directory
 WORKDIR /app
+
+# Install Turbo globally
 RUN yarn global add turbo
+
+# Copy entire project
 COPY . .
+
+# Prune the api workspace for Docker
 RUN turbo prune api --docker
 
-# Add lockfile and package.json's of isolated subworkspace
+# -------------------------
+# Builder Stage
+# -------------------------
 FROM base AS builder
 WORKDIR /app
 
-# First install dependencies (as they change less often)
+# Copy isolated package.json + lockfile from prepare stage
 COPY --from=prepare /app/out/json/ .
-RUN yarn install
 
-# Build the project and its dependencies
+# Install dependencies
+RUN yarn install --frozen-lockfile
+
+# Copy full source code
 COPY --from=prepare /app/out/full/ .
 
-# Uncomment and use build args to enable remote caching
-# ARG TURBO_TEAM
-# ENV TURBO_TEAM=$TURBO_TEAM
-
-# ARG TURBO_TOKEN
-# ENV TURBO_TOKEN=$TURBO_TOKEN
-
+# Build the project
 RUN yarn turbo build
 
+# -------------------------
+# Runner Stage
+# -------------------------
 FROM node:${NODE_VERSION}-alpine AS runner
 WORKDIR /app
 
-# Don't run production as root
-RUN addgroup --system --gid 1001 expressjs
-RUN adduser --system --uid 1001 expressjs
-USER expressjs
+# Create non-root user for Fastify
+RUN addgroup --system --gid 1001 fastify \
+    && adduser --system --uid 1001 fastify
+USER fastify
+
+# Copy built code from builder
 COPY --from=builder /app .
 
-CMD node apps/api/dist/index.js
+# Expose port your Fastify app listens on
+EXPOSE 3000
+
+# Set NODE_ENV for production
+ENV NODE_ENV=production
+
+# Start the Fastify server
+CMD ["node", "apps/api/dist/server.js"]

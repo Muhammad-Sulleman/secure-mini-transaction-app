@@ -1,22 +1,19 @@
-import { json, urlencoded } from "body-parser";
-import express, { type Express } from "express";
-import morgan from "morgan";
-import cors from "cors";
+// server.ts
+import { createServer } from "./app.js";
 
-export const createServer = (): Express => {
-  const app = express();
-  app
-    .disable("x-powered-by")
-    .use(morgan("dev"))
-    .use(urlencoded({ extended: true }))
-    .use(json())
-    .use(cors())
-    .get("/message/:name", (req, res) => {
-      return res.json({ message: `hello ${req.params.name}` });
-    })
-    .get("/status", (_, res) => {
-      return res.json({ ok: true });
-    });
+const server = createServer({
+    logger: {
+        level: "info",
+        transport: {
+            target: "pino-pretty",
+        },
+    },
+});
 
-  return app;
-};
+server.listen({ port: 3000 }, (err, address) => {
+    if (err) {
+        server.log.error(err);
+        process.exit(1);
+    }
+    console.log(`Server listening at ${address}`);
+});
